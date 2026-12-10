@@ -66,16 +66,37 @@ export function nerfDart(url: string): string | null {
   }
 }
 
+/**
+ * A value as npm's ini parser reads it: a quoted value is taken whole; an
+ * unquoted one ends at the first `;` or `#` (an inline comment), and `\;`,
+ * `\#` and `\\` stand for the character itself.
+ */
 function unquote(value: string): string {
   const text = value.trim()
   if (text.length >= 2 && (text.startsWith('"') && text.endsWith('"') || text.startsWith("'") && text.endsWith("'"))) {
     return text.slice(1, -1)
   }
-  return text
+  let out = ''
+  let escaped = false
+  for (const char of text) {
+    if (escaped) {
+      out += ';#\\'.includes(char) ? char : `\\${char}`
+      escaped = false
+    } else if (char === ';' || char === '#') {
+      break
+    } else if (char === '\\') {
+      escaped = true
+    } else {
+      out += char
+    }
+  }
+  if (escaped) out += '\\'
+  return out.trim()
 }
 
 /**
- * Parse one `.npmrc`. Lines are `key=value`; `;` and `#` start a comment line.
+ * Parse one `.npmrc`. Lines are `key=value`; `;` and `#` start a comment, on a
+ * line of its own or after an unquoted value.
  * `${NAME}` is expanded from `env` in keys and values, as npm does; a line that needs a variable
  * that is not set is dropped (and the name reported) rather than becoming an
  * empty, wrong credential.

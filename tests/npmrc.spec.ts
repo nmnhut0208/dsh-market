@@ -81,6 +81,22 @@ describe('parseNpmrc', () => {
     expect(authorizationIn(config, 'https://gitlab.acme.example/api/v4/projects/42/packages/npm/@acme%2fplugin')).toBe('Bearer glpat-x')
   })
 
+  it('drops an inline ; or # comment after a value, as npm does, and keeps an escaped one', () => {
+    const config = parseNpmrc([
+      'registry=https://nexus.acme.internal/repository/npm/ # company mirror',
+      '@acme:registry=https://npm.acme.internal/ ; scoped',
+      '//npm.acme.internal/:_authToken=abc123 # CI token',
+      '//npm.other.example/:_authToken=x\\#y\\;z',
+      '@other:registry=https://npm.other.example/',
+      '@quoted:registry="https://npm.quoted.example/#not-a-comment"',
+    ].join('\n'))
+    expect(config.defaultRegistry).toBe('https://nexus.acme.internal/repository/npm')
+    expect(config.scopes.get('@acme')).toBe('https://npm.acme.internal')
+    expect(authorizationIn(config, 'https://npm.acme.internal/@acme%2fplugin')).toBe('Bearer abc123')
+    expect(authorizationIn(config, 'https://npm.other.example/@other%2fplugin')).toBe('Bearer x#y;z')
+    expect(config.scopes.get('@quoted')).toBe('https://npm.quoted.example/#not-a-comment')
+  })
+
   it('ignores a registry that is not an http(s) URL', () => {
     expect(parseNpmrc('@x:registry=file:///tmp/r\n@y:registry=nonsense').scopes.size).toBe(0)
   })
